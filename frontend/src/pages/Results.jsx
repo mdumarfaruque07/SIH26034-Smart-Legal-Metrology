@@ -240,22 +240,20 @@ export default function Results({
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveView('checks')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-              activeView === 'checks'
-                ? 'bg-indigo-600 text-white shadow-lg'
-                : 'text-slate-400 hover:bg-slate-800'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeView === 'checks'
+              ? 'bg-indigo-600 text-white shadow-lg'
+              : 'text-slate-400 hover:bg-slate-800'
+              }`}
           >
             Compliance Checks ({checks.length})
           </button>
 
           <button
             onClick={() => setActiveView('extracted')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-              activeView === 'extracted'
-                ? 'bg-indigo-600 text-white shadow-lg'
-                : 'text-slate-400 hover:bg-slate-800'
-            }`}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeView === 'extracted'
+              ? 'bg-indigo-600 text-white shadow-lg'
+              : 'text-slate-400 hover:bg-slate-800'
+              }`}
           >
             Extracted Declarations
           </button>

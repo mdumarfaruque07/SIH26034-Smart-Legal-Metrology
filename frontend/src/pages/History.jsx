@@ -1,18 +1,15 @@
 import React, { useState } from 'react';
 import {
-  History as HistoryIcon,
   Search,
   Filter,
   ArrowUpRight,
   PlusCircle,
-  Package,
   Calendar,
-  Layers,
-  Database,
   User,
-  ShieldCheck,
 } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
+import EmptyState from '../components/EmptyState';
+import { RegistryLedgerIcon } from '../components/icons/BrandIcons';
 
 export default function History({
   inspections = [],
@@ -46,34 +43,37 @@ export default function History({
 
   const isAdmin = officer?.role === 'admin';
 
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setStatusFilter('ALL');
+    setOfficerFilter('ALL');
+  };
+
   return (
     <div className="space-y-6 pb-12">
       {/* Workspace Scope Indicator */}
       <div className="bg-slate-900 rounded-2xl p-4 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border border-slate-800 shadow-md">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-indigo-500/20 text-indigo-400 rounded-xl border border-indigo-500/30">
-            <Database size={18} />
+            <RegistryLedgerIcon size={20} />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold">
                 {isAdmin ? 'Central Department Legal Metrology Audit Registry' : `Officer Inspection Log: ${officer?.name || 'Officer'}`}
               </h3>
-              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-mono px-2 py-0.5 rounded-full border border-emerald-500/30">
-                MySQL Database Connected
-              </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
               {isAdmin
                 ? `Showing department-wide inspection records across all field officers (${inspections.length} total stored)`
-                : `Showing records exclusively verified by Officer ID: ${officer?.officer_id || 'ID'} (${inspections.length} records)`}
+                : `Showing records verified by Officer ID: ${officer?.officer_id || 'ID'} (${inspections.length} records)`}
             </p>
           </div>
         </div>
 
         <button
           onClick={onNewInspection}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 transition-all shadow-sm shrink-0"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 transition-all shadow-sm shrink-0 cursor-pointer"
         >
           <PlusCircle size={14} />
           <span>New Inspection</span>
@@ -119,7 +119,7 @@ export default function History({
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   statusFilter === st
                     ? 'bg-[#0F2942] text-white shadow-2xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -132,20 +132,20 @@ export default function History({
         </div>
       </div>
 
-      {/* History Table */}
+      {/* History Table or Custom Empty State */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         {filteredInspections.length === 0 ? (
-          <div className="p-12 text-center">
-            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400 mb-3">
-              <Package size={22} />
-            </div>
-            <h4 className="text-sm font-bold text-slate-800">No matching inspections found</h4>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              {inspections.length === 0
-                ? "No inspections have been conducted under this officer account yet. Run a live inspection or test a sample to populate history."
-                : "Try adjusting your search query or filter settings."}
-            </p>
-          </div>
+          <EmptyState
+            type="history"
+            title={inspections.length === 0 ? 'No inspections recorded yet' : 'No matching inspections found'}
+            description={
+              inspections.length === 0
+                ? 'No inspections have been conducted under this account. Run an inspection or test a sample package to populate the audit registry.'
+                : 'No inspection records match your current search terms or filter selection.'
+            }
+            actionLabel={inspections.length === 0 ? 'Start First Inspection' : 'Reset Filters'}
+            onAction={inspections.length === 0 ? onNewInspection : handleResetFilters}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">

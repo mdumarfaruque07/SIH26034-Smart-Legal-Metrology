@@ -3,6 +3,10 @@ from typing import Optional, List
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, status
 from pydantic import BaseModel
 
+import os
+import json
+import urllib.request
+import urllib.error
 from datetime import datetime
 import uuid
 import logging
@@ -177,14 +181,72 @@ async def ask_lm_copilot(payload: CopilotRequest):
             ]
         )
 
-    # ── Use Gemini AI for intelligent Legal Metrology answers ──
+    # ── Use Groq API (Ultra-Fast <0.5s) if configured, else Gemini AI ──
+    groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if groq_api_key and groq_api_key != "your_groq_api_key_here":
+        try:
+            groq_model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+            groq_url = "https://api.groq.com/openai/v1/chat/completions"
+
+            req_payload = {
+                "model": groq_model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": f"""You are LM-Copilot, an expert AI assistant specialized EXCLUSIVELY in the Legal Metrology Act 2009, Legal Metrology (Packaged Commodities) Rules 2011, and their amendments.
+Answer accurately, authoritatively, and clearly.
+Structure your "answer" field cleanly:
+- Use clear paragraph breaks between thoughts.
+- When explaining multiple provisions, sections, penalties, or definitions, format them as clean bullet points (each on a new line starting with - ).
+- Bold all key statutory sections and rule references using markdown **bold** (e.g. **Section 39**, **Rule 6(1)(a)**).
+Always return valid JSON with keys:
+"answer": (string with structured explanation citing sections),
+"relevant_rules": (list of specific rules/sections e.g. ["Rule 6(1)(a) PC Rules 2011", "Section 36(1) LM Act 2009"]),
+"suggested_actions": (list of 2-3 practical enforcement recommendations)."""
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Officer's Question: {query}"
+                    }
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.1
+            }
+
+            req = urllib.request.Request(
+                groq_url,
+                data=json.dumps(req_payload).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {groq_api_key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+                }
+            )
+
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                choices = data.get("choices", [])
+                if choices:
+                    content_str = choices[0].get("message", {}).get("content", "").strip()
+                    if content_str.startswith("```json"):
+                        content_str = content_str[7:]
+                    if content_str.startswith("```"):
+                        content_str = content_str[3:]
+                    if content_str.endswith("```"):
+                        content_str = content_str[:-3]
+
+                    parsed = json.loads(content_str.strip())
+                    return CopilotResponse(
+                        answer=parsed.get("answer", "Unable to parse Groq response."),
+                        relevant_rules=parsed.get("relevant_rules", []),
+                        suggested_actions=parsed.get("suggested_actions", [])
+                    )
+        except Exception as groq_err:
+            logger.warning(f"Groq copilot call failed: {groq_err}, attempting Gemini fallback...")
+
+    # ── Fallback: Gemini AI for Legal Metrology answers ──
     if ai_service.is_configured():
         try:
-            import json
-            import urllib.request
-            import urllib.error
-            import os
-
             api_key = os.getenv("GEMINI_API_KEY", "").strip()
             model = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 

@@ -41,7 +41,7 @@ class DatabaseService:
 
     def _check_engine_preference(self):
         """Configure and establish MySQL database connection."""
-        allow_sqlite = os.getenv("ALLOW_SQLITE_FALLBACK", "").strip().lower() in ["true", "1", "yes"]
+        allow_sqlite = os.getenv("ALLOW_SQLITE_FALLBACK", "true").strip().lower() in ["true", "1", "yes"]
         use_mysql = os.getenv("USE_MYSQL", "true").strip().lower() in ["true", "1", "yes"]
         mysql_host = os.getenv("MYSQL_HOST", "localhost")
         mysql_port = int(os.getenv("MYSQL_PORT", "3306"))

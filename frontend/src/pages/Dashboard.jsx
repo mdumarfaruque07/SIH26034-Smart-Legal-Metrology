@@ -4,20 +4,18 @@ import {
   CheckCircle2,
   XCircle,
   AlertTriangle,
-  FileText,
   Clock,
   ArrowUpRight,
-  Sparkles,
   ShieldAlert,
-  Layers,
   ChevronRight,
   Package,
   Bot,
-  Trophy,
   BarChart3,
   TrendingUp,
 } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
+import EmptyState from '../components/EmptyState';
+import { PackageInspectionIcon } from '../components/icons/BrandIcons';
 import { DEMO_PRODUCTS } from '../data/demoSamples';
 import { t } from '../services/i18n';
 import {
@@ -34,7 +32,6 @@ export default function Dashboard({
   systemConfig,
   onOpenCopilot,
 }) {
-  // Aggregate statistics
   const totalCount = inspections.length;
   const compliantCount = inspections.filter(
     (i) => i.status === 'COMPLIANT'
@@ -46,14 +43,12 @@ export default function Dashboard({
     (i) => i.status === 'NEEDS_REVIEW'
   ).length;
 
-  // Chart data
   const pieData = [
-    { name: 'Compliant', value: compliantCount || 0, color: '#34d399' },
-    { name: 'Non-Compliant', value: nonCompliantCount || 0, color: '#f87171' },
-    { name: 'Needs Review', value: reviewCount || 0, color: '#fbbf24' },
+    { name: 'Passed', value: compliantCount || 0, color: '#34d399' },
+    { name: 'Failed', value: nonCompliantCount || 0, color: '#f87171' },
+    { name: 'Review', value: reviewCount || 0, color: '#fbbf24' },
   ].filter(d => d.value > 0);
 
-  // Score distribution for bar chart
   const scoreRanges = [
     { range: '0-20', min: 0, max: 20, fill: '#ef4444' },
     { range: '21-40', min: 21, max: 40, fill: '#f97316' },
@@ -67,7 +62,6 @@ export default function Dashboard({
     fill: r.fill,
   }));
 
-  // Top failed rules
   const ruleFailCounts = {};
   inspections.forEach(insp => {
     (insp.checks || []).forEach(check => {
@@ -94,7 +88,7 @@ export default function Dashboard({
     {
       label: t('dashboard.totalInspections'),
       value: totalCount,
-      icon: Layers,
+      icon: Package,
       textColor: 'text-white',
       bgColor: 'bg-slate-900/80',
       borderColor: 'border-slate-800',
@@ -143,45 +137,32 @@ export default function Dashboard({
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Top Banner / Callout */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden border border-indigo-500/20">
-        {/* Subtle background decoration */}
+      {/* Welcome Banner */}
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-6 text-white shadow-xl relative overflow-hidden border border-indigo-500/20">
         <div className="absolute right-0 top-0 bottom-0 w-1/2 bg-gradient-to-l from-indigo-600/10 to-transparent pointer-events-none" />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="flex items-center gap-2 flex-wrap mb-3">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                <Trophy size={14} className="text-amber-400" />
-                <span>Smart India Hackathon SIH26034 Suite</span>
-              </div>
-              {officer && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                  <span>{officer.role === 'admin' ? '🏛️ All Department Records' : `👤 ${officer.name} (${officer.officer_id})`}</span>
-                </div>
-              )}
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              {t('dashboard.title')}
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+              {officer ? `Welcome back, ${officer.name?.split(' ').slice(-1)[0] || 'Officer'}` : t('dashboard.title')}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
+            <p className="text-xs text-slate-400 mt-1">
               {t('dashboard.subtitle')}
             </p>
           </div>
 
-          <div className="shrink-0 flex items-center gap-3 flex-wrap">
+          <div className="shrink-0 flex items-center gap-3">
             <button
               onClick={onOpenCopilot}
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-bold text-indigo-300 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 shadow-lg transition-all"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-indigo-300 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 transition-all"
             >
-              <Bot size={16} className="text-indigo-400 animate-pulse" />
+              <Bot size={16} className="text-indigo-400" />
               <span>{t('dashboard.askCopilot')}</span>
             </button>
 
             <button
               onClick={() => onNavigate('new-inspection')}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs font-extrabold text-slate-950 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 shadow-xl transition-all"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold text-slate-950 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 shadow-lg transition-all"
             >
               <PlusCircle size={16} />
               <span>{t('dashboard.newInspection')}</span>
@@ -190,7 +171,7 @@ export default function Dashboard({
         </div>
       </div>
 
-      {/* Metrics Grid */}
+      {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {statCards.map((stat, idx) => {
           const Icon = stat.icon;
@@ -213,15 +194,11 @@ export default function Dashboard({
         })}
       </div>
 
-      {/* Analytics Charts Section */}
+      {/* Charts — only show when there's data */}
       {totalCount > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Compliance Distribution Pie Chart */}
           <div className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 p-5 shadow-xl">
-            <div className="flex items-center gap-2 mb-4">
-              <BarChart3 size={16} className="text-indigo-400" />
-              <h3 className="text-sm font-bold text-white">{t('dashboard.complianceDist')}</h3>
-            </div>
+            <h3 className="text-sm font-bold text-white mb-4">{t('dashboard.complianceDist')}</h3>
             <div className="h-48 flex items-center justify-center">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -243,7 +220,6 @@ export default function Dashboard({
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            {/* Legend */}
             <div className="flex items-center justify-center gap-4 mt-2">
               {pieData.map((d, i) => (
                 <div key={i} className="flex items-center gap-1.5 text-[10px]">
@@ -252,19 +228,14 @@ export default function Dashboard({
                 </div>
               ))}
             </div>
-            {/* Center stats */}
             <div className="text-center mt-3 pt-3 border-t border-slate-800">
               <div className="text-2xl font-black text-white">{complianceRate}%</div>
               <div className="text-[10px] text-slate-400 font-semibold uppercase">{t('dashboard.complianceRate')}</div>
             </div>
           </div>
 
-          {/* Score Distribution Bar Chart */}
           <div className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 p-5 shadow-xl">
-            <div className="flex items-center gap-2 mb-4">
-              <TrendingUp size={16} className="text-emerald-400" />
-              <h3 className="text-sm font-bold text-white">{t('dashboard.scoreDist')}</h3>
-            </div>
+            <h3 className="text-sm font-bold text-white mb-4">{t('dashboard.scoreDist')}</h3>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={scoreData} barCategoryGap="20%">
@@ -286,17 +257,13 @@ export default function Dashboard({
             </div>
           </div>
 
-          {/* Top Failed Rules */}
           <div className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 p-5 shadow-xl">
-            <div className="flex items-center gap-2 mb-4">
-              <ShieldAlert size={16} className="text-rose-400" />
-              <h3 className="text-sm font-bold text-white">Top Violation Rules</h3>
-            </div>
+            <h3 className="text-sm font-bold text-white mb-4">{t('dashboard.topViolations')}</h3>
             {topFailedRules.length === 0 ? (
               <div className="h-48 flex items-center justify-center">
                 <div className="text-center">
                   <CheckCircle2 size={28} className="text-emerald-400 mx-auto mb-2" />
-                  <p className="text-xs text-slate-400">No violations detected yet</p>
+                  <p className="text-xs text-slate-400">No violations yet</p>
                 </div>
               </div>
             ) : (
@@ -323,28 +290,21 @@ export default function Dashboard({
             )}
             <div className="text-center mt-3 pt-3 border-t border-slate-800">
               <div className="text-2xl font-black text-white">{Object.keys(ruleFailCounts).length}</div>
-              <div className="text-[10px] text-slate-400 font-semibold uppercase">Unique Violations</div>
+              <div className="text-[10px] text-slate-400 font-semibold uppercase">{t('dashboard.uniqueViolations')}</div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Quick Demo Evaluation Panel */}
+      {/* Try a Sample */}
       <div className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 p-6 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-amber-300 bg-amber-500/20 border border-amber-500/30 px-2.5 py-0.5 rounded-md">
-                INSTANT DEMO EVALUATION
-              </span>
-              <h3 className="text-sm font-bold text-white">
-                Pre-configured Demonstration Scenarios
-              </h3>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Sample commodity packages processed through Gemini Vision AI and the 12 deterministic Legal Metrology rules engine.
-            </p>
-          </div>
+        <div className="mb-4">
+          <h3 className="text-sm font-bold text-white">
+            Try a Sample
+          </h3>
+          <p className="text-xs text-slate-400 mt-1">
+            Test the system with these pre-loaded examples — no image upload needed.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -357,19 +317,16 @@ export default function Dashboard({
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] font-mono font-bold text-indigo-400 uppercase">
-                        {prod.category} Pack
-                      </span>
-                      <h4 className="text-sm font-bold text-white mt-0.5">
-                        {prod.name}
-                      </h4>
-                    </div>
+                    <h4 className="text-sm font-bold text-white">
+                      {prod.name}
+                    </h4>
                     <StatusBadge status={prod.expected_status} size="sm" />
                   </div>
 
                   <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-                    {prod.description}
+                    {isCompliant
+                      ? "This sample has all required labels — should pass all rules."
+                      : "This sample is missing several required labels — should fail multiple rules."}
                   </p>
 
                   <ul className="mt-3 space-y-1 text-[11px] text-slate-300">
@@ -383,14 +340,14 @@ export default function Dashboard({
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-400">
-                    Expected Score: <strong className="text-white">{prod.score_estimate}</strong>
+                  <span className="text-xs text-slate-400">
+                    Expected: <strong className="text-white">{prod.score_estimate}</strong>
                   </span>
                   <button
                     onClick={() => onStartDemoInspection(prod.id)}
                     className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-indigo-300 bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 rounded-lg transition-all"
                   >
-                    <span>Run AI Inspection</span>
+                    <span>{t('dashboard.runAI')}</span>
                     <ChevronRight size={13} />
                   </button>
                 </div>
@@ -400,54 +357,42 @@ export default function Dashboard({
         </div>
       </div>
 
-      {/* Recent Inspections Table */}
+      {/* Recent Inspections */}
       <div className="bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-800 shadow-xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/50">
-          <div className="flex items-center gap-2">
-            <Clock size={16} className="text-indigo-400" />
-            <h3 className="text-sm font-bold text-white">
-              Recent Enforcement Inspections
-            </h3>
-          </div>
+          <h3 className="text-sm font-bold text-white">
+            {t('dashboard.recentInspections')}
+          </h3>
           {inspections.length > 0 && (
             <button
               onClick={() => onNavigate('history')}
               className="text-xs font-bold text-indigo-400 hover:underline inline-flex items-center gap-1"
             >
-              <span>View All Audit Trail ({inspections.length})</span>
+              <span>{t('dashboard.viewAll')} ({inspections.length})</span>
               <ChevronRight size={12} />
             </button>
           )}
         </div>
 
         {inspections.length === 0 ? (
-          <div className="p-12 text-center">
-            <div className="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center mx-auto text-indigo-400 mb-3">
-              <Package size={22} />
-            </div>
-            <h4 className="text-sm font-bold text-white">No inspections logged yet</h4>
-            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-              Upload a packaged commodity label image or run a demo scenario to begin automated compliance screening.
-            </p>
-            <button
-              onClick={() => onNavigate('new-inspection')}
-              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-xl shadow-md transition-all"
-            >
-              <PlusCircle size={14} />
-              <span>Start First Inspection</span>
-            </button>
-          </div>
+          <EmptyState
+            type="dashboard"
+            title={t('dashboard.noInspections')}
+            description="Upload a package label image or select a sample above to perform your first statutory compliance screening."
+            actionLabel="Start First Inspection"
+            onAction={() => onNavigate('new-inspection')}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  <th className="py-3 px-6">Inspection ID</th>
+                  <th className="py-3 px-6">ID</th>
                   <th className="py-3 px-6">Product</th>
                   <th className="py-3 px-6">Category</th>
-                  <th className="py-3 px-6">Compliance Status</th>
-                  <th className="py-3 px-6">Screening Score</th>
-                  <th className="py-3 px-6">Date / Time</th>
+                  <th className="py-3 px-6">Status</th>
+                  <th className="py-3 px-6">Score</th>
+                  <th className="py-3 px-6">Date</th>
                   <th className="py-3 px-6 text-right">Action</th>
                 </tr>
               </thead>
@@ -470,10 +415,10 @@ export default function Dashboard({
                     </td>
                     <td className="py-3.5 px-6">
                       <div className="font-bold text-white">
-                        {insp.product?.product_name || insp.product?.generic_name || 'Packaged Commodity'}
+                        {insp.product?.product_name || insp.product?.generic_name || 'Unknown Product'}
                       </div>
                       <div className="text-[11px] text-slate-400 truncate max-w-xs">
-                        {insp.product?.manufacturer?.name || 'Manufacturer Unverified'}
+                        {insp.product?.manufacturer?.name || ''}
                       </div>
                     </td>
                     <td className="py-3.5 px-6 font-medium text-slate-300">
@@ -497,7 +442,7 @@ export default function Dashboard({
                     </td>
                     <td className="py-3.5 px-6 text-right">
                       <span className="inline-flex items-center gap-1 font-semibold text-indigo-400 hover:text-indigo-300 text-xs">
-                        <span>Inspect</span>
+                        <span>View</span>
                         <ArrowUpRight size={13} />
                       </span>
                     </td>
@@ -511,4 +456,3 @@ export default function Dashboard({
     </div>
   );
 }
-

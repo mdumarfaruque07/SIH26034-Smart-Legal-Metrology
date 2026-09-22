@@ -5,9 +5,11 @@ import {
   Crown, Zap, Search, Filter, MoreVertical, ArrowUpRight,
 } from 'lucide-react';
 import { getOfficers, approveOfficer, rejectOfficer, deleteOfficer, changeOfficerRole } from '../services/api';
+import EmptyState from '../components/EmptyState';
+import { ControllerStarIcon } from '../components/icons/BrandIcons';
 
 const ROLE_CONFIG = {
-  admin: { label: 'Admin', color: 'text-amber-400', bg: 'bg-amber-500/15', border: 'border-amber-500/30', icon: Crown },
+  admin: { label: 'Admin', color: 'text-amber-400', bg: 'bg-amber-500/15', border: 'border-amber-500/30', icon: ControllerStarIcon },
   inspector: { label: 'Inspector', color: 'text-indigo-400', bg: 'bg-indigo-500/15', border: 'border-indigo-500/30', icon: ShieldAlert },
   demo: { label: 'Demo', color: 'text-purple-400', bg: 'bg-purple-500/15', border: 'border-purple-500/30', icon: Zap },
 };
@@ -279,10 +281,20 @@ export default function AdminPanel({ officer }) {
             <p className="text-xs text-slate-400">Loading officers...</p>
           </div>
         ) : filteredOfficers.length === 0 ? (
-          <div className="p-12 text-center">
-            <Users size={32} className="text-slate-600 mx-auto mb-3" />
-            <p className="text-sm text-slate-400">No officers found</p>
-          </div>
+          <EmptyState
+            type="admin"
+            title="No Officers Found"
+            description={
+              officers.length === 0
+                ? 'No officer accounts have been created yet.'
+                : 'No registered officers match your current search query or filter status.'
+            }
+            secondaryActionLabel="Reset Filter"
+            onSecondaryAction={() => {
+              setSearchQuery('');
+              setFilterStatus('all');
+            }}
+          />
         ) : (
           <div className="divide-y divide-slate-800/60">
             {filteredOfficers.map((o) => {

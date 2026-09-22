@@ -24,38 +24,38 @@ export default function AnalysisProgress({
   const stages = [
     {
       id: 1,
-      title: 'Image Received & Validated',
-      desc: 'Checking file format, resolution, and principal display panel orientation',
+      title: 'Image Received',
+      desc: 'Checking your image',
       icon: ScanLine,
     },
     {
       id: 2,
-      title: 'Reading Package Label Declarations',
-      desc: 'Multimodal vision model parsing visible label text and declarations',
+      title: 'Reading Label Text',
+      desc: 'Reading the label text from your image',
       icon: FileSearch,
     },
     {
       id: 3,
-      title: 'Extracting Structured Declarations',
-      desc: 'Isolating manufacturer name/address, net quantity, MRP, and dates',
+      title: 'Extracting Details',
+      desc: 'Finding manufacturer, MRP, quantity, dates, etc.',
       icon: Package,
     },
     {
       id: 4,
-      title: 'Structuring Product Information',
-      desc: 'Validating data integrity and normalizing measurements in Pydantic schema',
+      title: 'Organizing Data',
+      desc: 'Structuring the extracted information',
       icon: Scale,
     },
     {
       id: 5,
-      title: 'Executing Deterministic Compliance Engine',
-      desc: 'Evaluating statutory Legal Metrology rules (LM-001 to LM-009)',
+      title: 'Checking Rules',
+      desc: 'Running the 12 Legal Metrology compliance rules',
       icon: ShieldCheck,
     },
     {
       id: 6,
-      title: 'Preparing Compliance Assessment',
-      desc: 'Calculating Prototype Screening Score and formulating violation notes',
+      title: 'Preparing Results',
+      desc: 'Calculating score and flagging issues',
       icon: CheckCircle2,
     },
   ];
@@ -109,9 +109,9 @@ export default function AnalysisProgress({
 
     if (lower.includes('api key') || lower.includes('not configured') || lower.includes('gemini_api_key')) {
       return {
-        title: 'AI Service Not Configured',
-        subtitle: 'Google Gemini API key is missing or not configured',
-        message: 'Live label vision extraction requires a valid Google Gemini API key. Please configure GEMINI_API_KEY in backend/.env or select a pre-loaded sample package.',
+        title: 'API Key Missing',
+        subtitle: 'Gemini API key not configured',
+        message: 'The backend needs a valid GEMINI_API_KEY to scan real images. Set it in your .env file, or try a pre-loaded sample instead.',
         icon: ServerCrash,
         color: 'amber',
       };
@@ -119,9 +119,9 @@ export default function AnalysisProgress({
 
     if (lower.includes('503') || lower.includes('service unavailable') || lower.includes('overloaded') || lower.includes('server') || lower.includes('busy')) {
       return {
-        title: 'AI Extraction Service Busy',
-        subtitle: 'Google Gemini vision service is temporarily unavailable (HTTP 503)',
-        message: 'The AI vision extraction server is currently experiencing high load or temporary service downtime. Please click "Retry Analysis" or test the compliance engine using a pre-loaded sample package.',
+        title: 'Inspection Service Busy',
+        subtitle: 'The extraction engine is temporarily overloaded',
+        message: 'The extraction engine is experiencing high load. Click "Retry" or try a pre-loaded sample instead.',
         icon: ServerCrash,
         color: 'amber',
       };
@@ -129,9 +129,9 @@ export default function AnalysisProgress({
 
     if (lower.includes('429') || lower.includes('quota') || lower.includes('rate limit') || lower.includes('too many')) {
       return {
-        title: 'API Rate Limit Exceeded',
-        subtitle: 'Google Gemini API quota threshold reached (HTTP 429)',
-        message: 'The API request quota limit has been exceeded. Please wait a few moments before retrying, or evaluate compliance using a pre-loaded sample package.',
+        title: 'Rate Limit Hit',
+        subtitle: 'Too many requests in a short time',
+        message: 'Wait a moment and try again, or test with a pre-loaded sample.',
         icon: ServerCrash,
         color: 'amber',
       };
@@ -139,9 +139,9 @@ export default function AnalysisProgress({
 
     if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('network')) {
       return {
-        title: 'Connection Timeout',
-        subtitle: 'Unable to establish connection to AI extraction service',
-        message: 'Communication with the AI vision service timed out. Please verify your internet connection and click "Retry Analysis".',
+        title: 'Connection Timed Out',
+        subtitle: 'Could not reach the analysis engine',
+        message: 'Check your internet connection and try again.',
         icon: ServerCrash,
         color: 'rose',
       };
@@ -149,9 +149,9 @@ export default function AnalysisProgress({
 
     if (lower.includes('empty image') || lower.includes('invalid') || lower.includes('format')) {
       return {
-        title: 'Invalid Image Format',
-        subtitle: 'Uploaded file could not be processed',
-        message: 'The uploaded file is not a supported or readable image format. Please upload a clear, high-resolution JPEG, PNG, or WebP photo with legible packaging labels.',
+        title: 'Bad Image',
+        subtitle: 'Could not read this file',
+        message: 'Upload a clear JPEG, PNG, or WebP photo of the package label.',
         icon: XCircle,
         color: 'rose',
       };
@@ -159,9 +159,9 @@ export default function AnalysisProgress({
 
     // Generic fallback in formal English
     return {
-      title: 'Analysis Execution Failed',
-      subtitle: 'Unable to complete package inspection',
-      message: errorMsg || 'An unexpected error occurred during package analysis. Please retry or contact technical support.',
+      title: 'Analysis Failed',
+      subtitle: 'Something went wrong',
+      message: errorMsg || 'An unexpected error occurred. Please try again.',
       icon: ServerCrash,
       color: 'rose',
     };

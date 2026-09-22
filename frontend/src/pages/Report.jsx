@@ -13,6 +13,9 @@ import {
   Loader2,
 } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
+import ExtractedInfoTable from '../components/ExtractedInfoTable';
+import EmptyState from '../components/EmptyState';
+import { OfficialDossierIcon } from '../components/icons/BrandIcons';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -24,8 +27,14 @@ export default function Report({
 }) {
   if (!inspection) {
     return (
-      <div className="p-12 text-center bg-white rounded-2xl border border-slate-200">
-        <p className="text-slate-500">No inspection record available to generate a report.</p>
+      <div className="bg-white rounded-2xl border border-slate-200">
+        <EmptyState
+          type="reports"
+          title="No Inspection Dossier Available"
+          description="Complete a package inspection or select a record from past inspections to generate an official statutory compliance dossier and formal notice draft."
+          actionLabel="Go to Inspections"
+          onAction={onBack}
+        />
       </div>
     );
   }
@@ -353,7 +362,7 @@ export default function Report({
               Smart Legal Metrology Package Compliance System
             </div>
             <div className="text-[10px] text-slate-500 font-mono">
-              SIH26034 Automated Prototype Engine V1.0
+              Statutory Packaged Commodities Verification V1.0
             </div>
           </div>
 

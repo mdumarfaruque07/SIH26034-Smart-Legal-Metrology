@@ -129,9 +129,9 @@ export default function App() {
         result.product.image_url = previewUrl;
       }
 
-      // Smooth staged transition allowing progress pipeline to finish (min 4500ms from start)
+      // Responsive staged transition (min 1200ms to smoothly display verification pipeline)
       const elapsed = Date.now() - startTime;
-      const remainingWait = Math.max(0, 4500 - elapsed);
+      const remainingWait = Math.max(0, 1200 - elapsed);
 
       setTimeout(() => {
         setCurrentInspectionState(result);
