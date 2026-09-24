@@ -72,6 +72,7 @@ class ProductData(BaseModel):
     package_type: Optional[str] = Field(default="normal", description="Package type e.g., normal, combo, wholesale")
     image_url: Optional[str] = Field(default=None, description="Image Data URL / Base64 image payload")
     raw_evidence: List[EvidenceItem] = Field(default_factory=list, description="Verbatim evidence snippets for auditability")
+    label_regions: List[Dict[str, Any]] = Field(default_factory=list, description="Visual bounding box regions for detected label fields")
 
 
 class RuleResult(BaseModel):

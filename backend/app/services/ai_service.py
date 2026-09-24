@@ -207,7 +207,9 @@ return null rather than guessing.
 26. For manufacturer extraction, the declaration and company relationship must be visible together. For example, "Manufactured by ABC Foods" is valid evidence. A standalone company name or brand name is NOT sufficient evidence.
 
 27. If text is too small, blurry, cropped, folded, hidden, or unreadable, return null rather than reconstructing or guessing the text.
-28. For each detected field that has a non-null value, estimate its approximate visual bounding box region on the label image as a percentage of the total image dimensions (0-100). Include these in the label_regions array. Only include regions for fields where you can see actual text on the label. Use field identifiers: 'mrp', 'quantity', 'dates', 'manufacturer', 'generic_name', 'consumer_care', 'country_of_origin', 'fssai_license'.
+28. For each detected field that has a non-null value, estimate its approximate visual bounding box region on the label image as a percentage of the total image dimensions (0-100). Include these in the label_regions array. Only include regions for fields where you can see actual text on the label. Use field identifiers: 'mrp', 'quantity', 'dates', 'manufacturer', 'generic_name', 'consumer_care', 'country_of_origin', 'fssai_license', 'unit_sale_price'.
+29. Extract Unit Sale Price (USP) if declared (e.g. '₹ 0.40 / g', 'Rs. 2.50 per ml', '₹1.00/N').
+30. Extract FSSAI License Number (14-digit numeric license e.g. '10012345678901') if visible on food packages.
 
 Output ONLY valid JSON matching this exact structure:
 {
@@ -231,6 +233,7 @@ Output ONLY valid JSON matching this exact structure:
     "inclusive_of_taxes": null,
     "raw_text": null
   },
+  "unit_sale_price": null,
   "dates": {
     "manufacture_date": null,
     "packing_date": null,
@@ -243,6 +246,7 @@ Output ONLY valid JSON matching this exact structure:
     "address": null
   },
   "country_of_origin": null,
+  "fssai_license": null,
   "package_type": "normal",
   "raw_evidence": [
     {"field": "mrp", "value": "80", "evidence": "MRP Rs. 80.00 (Incl. of all taxes)"}
@@ -262,8 +266,28 @@ CANDIDATE_GEMINI_MODELS = [
 ]
 
 # Retry configuration for transient errors (503, 429)
-MAX_RETRIES_PER_MODEL = 1
-RETRY_BASE_DELAY_SECONDS = 0.5
+MAX_RETRIES_PER_MODEL = 2
+RETRY_BASE_DELAY_SECONDS = 1.0
+
+
+def _extract_json_from_text(text: str) -> dict:
+    """Robustly isolate and parse JSON object from model response text."""
+    if not text:
+        raise ValueError("Model returned empty response text.")
+    content = text.strip()
+    if content.startswith("```json"):
+        content = content[7:]
+    elif content.startswith("```"):
+        content = content[3:]
+    if content.endswith("```"):
+        content = content[:-3]
+
+    start_idx = content.find("{")
+    end_idx = content.rfind("}")
+    if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
+        content = content[start_idx:end_idx + 1]
+
+    return json.loads(content.strip())
 
 
 class AIService:
@@ -361,11 +385,17 @@ class AIService:
         raise ValueError(f"All retry attempts exhausted for model {model}: {last_error}")
 
     def extract_product_data(self, image: Image.Image, category_hint: Optional[str] = None) -> ProductData:
-        """Call Gemini to extract structured label information from the package image."""
+        """Call Gemini / configured AI providers to extract structured label information from the package image."""
         self._load_env()
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY environment variable is not configured.")
+        self.api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        self.model_name = os.getenv("GEMINI_MODEL", PRIMARY_GEMINI_MODEL).strip() or PRIMARY_GEMINI_MODEL
+
+        if not self.is_configured():
+            raise ValueError(
+                "No AI API key is configured. Please configure GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY in the backend .env file."
+            )
+
+        gemini_api_key = self.api_key if (self.api_key and self.api_key != "your_gemini_api_key_here") else ""
 
         user_prompt = f"Extract all packaged commodity declarations from this label image accurately according to Legal Metrology standards."
         if category_hint and category_hint.lower() != "auto detect":
@@ -422,7 +452,7 @@ class AIService:
                                     "type": "image_url",
                                     "image_url": {
                                         "url": f"data:{mime_type};base64,{img_b64}"
-                                    }
+                                     }
                                 }
                             ]
                         }
@@ -444,152 +474,202 @@ class AIService:
                     g_choices = g_data.get("choices", [])
                     if g_choices:
                         resp_text = g_choices[0].get("message", {}).get("content", "").strip()
-                        if resp_text.startswith("```json"):
-                            resp_text = resp_text[7:]
-                        if resp_text.startswith("```"):
-                            resp_text = resp_text[3:]
-                        if resp_text.endswith("```"):
-                            resp_text = resp_text[:-3]
-
-                        raw_json = json.loads(resp_text.strip())
-                        if category_hint and category_hint.lower() != "auto detect":
-                            if not raw_json.get("category"):
-                                raw_json["category"] = category_hint
-
-                        if isinstance(raw_json.get("quantity"), dict) and "value" in raw_json["quantity"]:
-                            if raw_json["quantity"]["value"] is not None:
-                                raw_json["quantity"]["value"] = str(raw_json["quantity"]["value"])
-                        if isinstance(raw_json.get("mrp"), dict) and "value" in raw_json["mrp"]:
-                            if raw_json["mrp"]["value"] is not None:
-                                raw_json["mrp"]["value"] = str(raw_json["mrp"]["value"])
-
-                        product_data = ProductData(**raw_json)
+                        raw_json = _extract_json_from_text(resp_text)
+                        product_data = self._clean_and_build_product_data(raw_json, category_hint)
                         print(f"[AI Service] Successfully extracted product data using Groq Vision '{groq_vision_model}'!")
                         return product_data
             except Exception as groq_err:
-                print(f"[AI Service] Groq Vision attempt note: {groq_err}. Falling back to Gemini...")
+                print(f"[AI Service] Groq Vision attempt note: {groq_err}. Falling back to next tier...")
 
-        # ── 2. Fallback to Gemini Multimodal Vision Models ──
+        # ── 2. Primary / Fallback: Gemini Multimodal Vision Models ──
         last_error = None
-        models_to_try = [self.model_name] + [m for m in CANDIDATE_GEMINI_MODELS if m != self.model_name]
+        if gemini_api_key:
+            models_to_try = [self.model_name] + [m for m in CANDIDATE_GEMINI_MODELS if m != self.model_name]
 
-        for model in models_to_try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-            payload = {
-                "contents": [
-                    {
-                        "parts": [
-                            {
-                                "inline_data": {
-                                    "mime_type": mime_type,
-                                    "data": img_b64,
-                                }
-                            },
-                            {"text": combined_prompt},
-                        ]
-                    }
-                ],
-                "generationConfig": {
-                    "temperature": 0.0,
-                    "response_mime_type": "application/json",
-                },
-            }
+            for model in models_to_try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_api_key}"
+                payload = {
+                    "contents": [
+                        {
+                            "parts": [
+                                {
+                                    "inline_data": {
+                                        "mime_type": mime_type,
+                                        "data": img_b64,
+                                    }
+                                },
+                                {"text": combined_prompt},
+                            ]
+                        }
+                    ],
+                    "generationConfig": {
+                        "temperature": 0.0,
+                        "response_mime_type": "application/json",
+                    },
+                }
 
+                try:
+                    data = self._call_gemini_with_retry(url, payload, model)
+
+                    candidates = data.get("candidates", [])
+                    if not candidates:
+                        raise ValueError(f"No candidates returned by model {model}")
+
+                    parts = candidates[0].get("content", {}).get("parts", [])
+                    if not parts:
+                        raise ValueError(f"No content parts in response from {model}")
+
+                    text_parts = [p.get("text", "") for p in parts if "text" in p and not p.get("thought", False)]
+                    response_text = "".join(text_parts).strip() if text_parts else parts[0].get("text", "").strip()
+
+                    raw_json = _extract_json_from_text(response_text)
+                    product_data = self._clean_and_build_product_data(raw_json, category_hint)
+                    print(f"[AI Service] Successfully extracted product data using model '{model}'.")
+                    return product_data
+
+                except Exception as e:
+                    last_error = f"Error on {model}: {str(e)}"
+                    print(f"[AI Service] Model '{model}' exhausted: {last_error}")
+                    continue
+        else:
+            last_error = "Gemini API key is not configured or is placeholder"
+
+        # ── 3. Tier 2: Instant Local RapidOCR + Groq LLM (Runs in ~0.8s, Zero Quota / Zero Queue Lag) ──
+        if groq_api_key and groq_api_key != "your_groq_api_key_here":
+            print("[AI Service] Gemini unavailable or exhausted. Initiating Tier 2: Instant Local RapidOCR + Groq LLM...")
             try:
-                data = self._call_gemini_with_retry(url, payload, model)
+                tier2_result = self._extract_via_local_ocr_and_groq(
+                    image=image,
+                    category_hint=category_hint,
+                    groq_api_key=groq_api_key
+                )
+                if tier2_result:
+                    print("[AI Service] Tier 2 (Local RapidOCR + Groq) successfully extracted product data!")
+                    return tier2_result
+            except Exception as tier2_err:
+                print(f"[AI Service] Tier 2 Local OCR + Groq note: {tier2_err}. Falling back to Tier 3 OpenRouter...")
 
-                candidates = data.get("candidates", [])
-                if not candidates:
-                    raise ValueError(f"No candidates returned by model {model}")
-
-                parts = candidates[0].get("content", {}).get("parts", [])
-                if not parts:
-                    raise ValueError(f"No content parts in response from {model}")
-
-                response_text = parts[0].get("text", "").strip()
-
-                # Clean markdown code fences if present
-                if response_text.startswith("```json"):
-                    response_text = response_text[7:]
-                if response_text.startswith("```"):
-                    response_text = response_text[3:]
-                if response_text.endswith("```"):
-                    response_text = response_text[:-3]
-
-                raw_json = json.loads(response_text.strip())
-
-                # Override/enrich category
-                if category_hint and category_hint.lower() != "auto detect":
-                    if not raw_json.get("category"):
-                        raw_json["category"] = category_hint
-
-                # Ensure string types for quantity & mrp value
-                if isinstance(raw_json.get("quantity"), dict) and "value" in raw_json["quantity"]:
-                    if raw_json["quantity"]["value"] is not None:
-                        raw_json["quantity"]["value"] = str(raw_json["quantity"]["value"])
-                if isinstance(raw_json.get("mrp"), dict) and "value" in raw_json["mrp"]:
-                    if raw_json["mrp"]["value"] is not None:
-                        raw_json["mrp"]["value"] = str(raw_json["mrp"]["value"])
-
-                product_data = ProductData(**raw_json)
-                print(f"[AI Service] Successfully extracted product data using model '{model}'.")
-                return product_data
-
-            except Exception as e:
-                last_error = f"Error on {model}: {str(e)}"
-                print(f"[AI Service] Model '{model}' exhausted: {last_error}")
-                continue
-
-        # ── 3. Tier 2: OpenRouter Multimodal Vision Fallback ──
+        # ── 4. Tier 3: OpenRouter Multimodal Vision Fallback ──
         openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
         if openrouter_key and openrouter_key != "your_openrouter_api_key_here":
-            print("[AI Service] Gemini models overloaded/exhausted. Initiating Tier 2: OpenRouter Vision...")
+            print("[AI Service] Initiating Tier 3: OpenRouter Vision...")
             try:
-                tier2_result = self._extract_via_openrouter(
+                tier3_result = self._extract_via_openrouter(
                     combined_prompt=combined_prompt,
                     img_b64=img_b64,
                     mime_type=mime_type,
                     category_hint=category_hint,
                     api_key=openrouter_key
                 )
-                if tier2_result:
-                    print("[AI Service] Tier 2 (OpenRouter Vision) successfully extracted product data!")
-                    return tier2_result
-            except Exception as or_err:
-                print(f"[AI Service] OpenRouter vision attempt note: {or_err}. Falling back to Tier 3...")
-
-        # ── 4. Tier 3: Local RapidOCR + Groq LLM Fallback (Zero-Fail Guarantee) ──
-        groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
-        if groq_api_key and groq_api_key != "your_groq_api_key_here":
-            print("[AI Service] Initiating Tier 3: Local RapidOCR + Groq LLM extraction...")
-            try:
-                tier3_result = self._extract_via_local_ocr_and_groq(
-                    image=image,
-                    category_hint=category_hint,
-                    groq_api_key=groq_api_key
-                )
                 if tier3_result:
-                    print("[AI Service] Tier 3 (Local OCR + Groq) successfully extracted product data!")
+                    print("[AI Service] Tier 3 (OpenRouter Vision) successfully extracted product data!")
                     return tier3_result
-            except Exception as tier3_err:
-                print(f"[AI Service] Tier 3 Local OCR + Groq note: {tier3_err}")
+            except Exception as or_err:
+                print(f"[AI Service] OpenRouter vision attempt note: {or_err}")
 
-        logger.error(f"All extraction tiers (Gemini, OpenRouter, Local OCR + Groq) failed: {last_error}")
-        raise ValueError(f"AI label extraction failed across all 3 tiers (Gemini, OpenRouter, Local OCR): {str(last_error)}")
+        logger.error(f"All extraction tiers (Gemini, Local OCR + Groq, OpenRouter) failed: {last_error}")
+        raise ValueError(f"AI label extraction failed across all configured tiers: {str(last_error)}")
+
+    def _clean_and_build_product_data(self, raw_json: dict, category_hint: Optional[str]) -> ProductData:
+        """Sanitize, normalize, and construct ProductData schema to guarantee zero validation failures."""
+        if not isinstance(raw_json, dict):
+            raw_json = {}
+
+        # 1. Category fallback
+        if category_hint and category_hint.lower() != "auto detect":
+            if not raw_json.get("category"):
+                raw_json["category"] = category_hint
+        elif not raw_json.get("category"):
+            raw_json["category"] = "Food"
+
+        # 2. Normalize raw_evidence (converts string items into EvidenceItem dicts)
+        evidence_list = raw_json.get("raw_evidence")
+        clean_evidence = []
+        if isinstance(evidence_list, list):
+            for item in evidence_list:
+                if isinstance(item, dict):
+                    f = str(item.get("field", "general") or "general")
+                    v = item.get("value")
+                    ev = str(item.get("evidence") or v or f or "Visible label text")
+                    clean_evidence.append({
+                        "field": f,
+                        "value": str(v) if v is not None else None,
+                        "evidence": ev
+                    })
+                elif isinstance(item, str) and item.strip():
+                    clean_evidence.append({
+                        "field": "label_text",
+                        "value": item.strip(),
+                        "evidence": item.strip()
+                    })
+        raw_json["raw_evidence"] = clean_evidence
+
+        # 3. Normalize quantity
+        q = raw_json.get("quantity")
+        if isinstance(q, dict):
+            if q.get("value") is not None:
+                q["value"] = str(q["value"])
+        else:
+            raw_json["quantity"] = {"value": None, "unit": None, "raw_text": None}
+
+        # 4. Normalize mrp
+        m = raw_json.get("mrp")
+        if isinstance(m, dict):
+            if m.get("value") is not None:
+                m["value"] = str(m["value"])
+            if "inclusive_of_taxes" in m and isinstance(m["inclusive_of_taxes"], str):
+                val_lower = m["inclusive_of_taxes"].strip().lower()
+                if val_lower in ("true", "yes", "1"):
+                    m["inclusive_of_taxes"] = True
+                elif val_lower in ("false", "no", "0"):
+                    m["inclusive_of_taxes"] = False
+                else:
+                    m["inclusive_of_taxes"] = None
+        else:
+            raw_json["mrp"] = {"value": None, "currency": "INR", "inclusive_of_taxes": None, "raw_text": None}
+
+        # 5. Normalize unit_sale_price & fssai_license
+        if raw_json.get("unit_sale_price") is not None:
+            raw_json["unit_sale_price"] = str(raw_json["unit_sale_price"])
+        if raw_json.get("fssai_license") is not None:
+            raw_json["fssai_license"] = str(raw_json["fssai_license"])
+
+        # 6. Normalize manufacturer
+        if not isinstance(raw_json.get("manufacturer"), dict):
+            raw_json["manufacturer"] = {"role": None, "name": None, "address": None}
+
+        # 7. Normalize dates
+        if not isinstance(raw_json.get("dates"), dict):
+            raw_json["dates"] = {"manufacture_date": None, "packing_date": None, "best_before": None, "use_by": None}
+
+        # 8. Normalize consumer_care
+        if not isinstance(raw_json.get("consumer_care"), dict):
+            raw_json["consumer_care"] = {"phone": None, "email": None, "address": None}
+
+        # 9. Clean label_regions
+        lr = raw_json.get("label_regions")
+        if not isinstance(lr, list):
+            raw_json["label_regions"] = []
+        else:
+            raw_json["label_regions"] = [r for r in lr if isinstance(r, dict) and "field" in r]
+
+        return ProductData(**raw_json)
 
     def _extract_via_openrouter(self, combined_prompt: str, img_b64: str, mime_type: str, category_hint: Optional[str], api_key: str) -> Optional[ProductData]:
-        """Tier 2: Call OpenRouter Vision models to extract structured label data."""
+        """Tier 3: Call OpenRouter Vision models to extract structured label data."""
         import json
         import urllib.request
         import urllib.error
 
         openrouter_models = [
             os.getenv("OPENROUTER_VISION_MODEL", "").strip(),
-            "inclusionai/ling-3.0-flash-vl:free",
-            "google/gemini-2.0-flash-exp:free",
-            "meta-llama/llama-3.2-11b-vision-instruct:free",
-            "mistralai/pixtral-12b:free",
-            "qwen/qwen-2.5-vl-72b-instruct:free",
+            "nex-agi/nex-n2.5-mini:free",
+            "qwen/qwen3.8-27b:free",
+            "google/gemma-4-26b-a4b-it:free",
+            "google/gemma-4-31b-it:free",
+            "nex-agi/nex-n2.5-pro:free",
+            "dots-studio/dots-3-note-preview:free",
+            "inclusionai/ling-3.0-flash-vl",
         ]
         openrouter_models = [m for m in openrouter_models if m]
 
@@ -637,31 +717,8 @@ class AIService:
                         continue
 
                     content = choices[0].get("message", {}).get("content", "").strip()
-                    if content.startswith("```json"):
-                        content = content[7:]
-                    if content.startswith("```"):
-                        content = content[3:]
-                    if content.endswith("```"):
-                        content = content[:-3]
-
-                    start_idx = content.find("{")
-                    end_idx = content.rfind("}")
-                    if start_idx != -1 and end_idx != -1:
-                        content = content[start_idx:end_idx + 1]
-
-                    raw_json = json.loads(content.strip())
-                    if category_hint and category_hint.lower() != "auto detect":
-                        if not raw_json.get("category"):
-                            raw_json["category"] = category_hint
-
-                    if isinstance(raw_json.get("quantity"), dict) and "value" in raw_json["quantity"]:
-                        if raw_json["quantity"]["value"] is not None:
-                            raw_json["quantity"]["value"] = str(raw_json["quantity"]["value"])
-                    if isinstance(raw_json.get("mrp"), dict) and "value" in raw_json["mrp"]:
-                        if raw_json["mrp"]["value"] is not None:
-                            raw_json["mrp"]["value"] = str(raw_json["mrp"]["value"])
-
-                    return ProductData(**raw_json)
+                    raw_json = _extract_json_from_text(content)
+                    return self._clean_and_build_product_data(raw_json, category_hint)
 
             except Exception as err:
                 print(f"[AI Service] OpenRouter model '{model}' failed: {err}")
@@ -670,7 +727,7 @@ class AIService:
         return None
 
     def _extract_via_local_ocr_and_groq(self, image: Image.Image, category_hint: Optional[str], groq_api_key: str) -> Optional[ProductData]:
-        """Tier 3: Local RapidOCR offline text detection + Groq LLM schema parsing."""
+        """Tier 2: Local RapidOCR offline text detection + Groq LLM schema parsing."""
         import json
         import urllib.request
         import numpy as np
@@ -708,9 +765,11 @@ Your task is to parse this extracted label text into the exact structured Legal 
 - Extract manufacturer (role, name, address).
 - Extract net quantity (value, unit, raw_text).
 - Extract mrp (value, currency 'INR', inclusive_of_taxes, raw_text).
+- Extract unit_sale_price if present.
 - Extract dates (manufacture_date, packing_date, best_before, use_by).
 - Extract consumer_care (phone, email, address).
 - Extract country_of_origin if mentioned.
+- Extract fssai_license if visible.
 - Output raw_evidence list with verbatim matching quotes.
 
 Return ONLY valid JSON matching this exact structure:
@@ -722,9 +781,11 @@ Return ONLY valid JSON matching this exact structure:
   "manufacturer": {{"role": null, "name": null, "address": null}},
   "quantity": {{"value": null, "unit": null, "raw_text": null}},
   "mrp": {{"value": null, "currency": "INR", "inclusive_of_taxes": null, "raw_text": null}},
+  "unit_sale_price": null,
   "dates": {{"manufacture_date": null, "packing_date": null, "best_before": null, "use_by": null}},
   "consumer_care": {{"phone": null, "email": null, "address": null}},
   "country_of_origin": null,
+  "fssai_license": null,
   "package_type": "normal",
   "raw_evidence": [],
   "label_regions": []
@@ -749,27 +810,12 @@ Return ONLY valid JSON matching this exact structure:
 
         with urllib.request.urlopen(req, timeout=20) as g_resp:
             g_data = json.loads(g_resp.read().decode("utf-8"))
-            resp_text = g_data["choices"][0]["message"]["content"].strip()
-            if resp_text.startswith("```json"):
-                resp_text = resp_text[7:]
-            if resp_text.startswith("```"):
-                resp_text = resp_text[3:]
-            if resp_text.endswith("```"):
-                resp_text = resp_text[:-3]
-
-            raw_json = json.loads(resp_text.strip())
-            if category_hint and category_hint.lower() != "auto detect":
-                if not raw_json.get("category"):
-                    raw_json["category"] = category_hint
-
-            if isinstance(raw_json.get("quantity"), dict) and "value" in raw_json["quantity"]:
-                if raw_json["quantity"]["value"] is not None:
-                    raw_json["quantity"]["value"] = str(raw_json["quantity"]["value"])
-            if isinstance(raw_json.get("mrp"), dict) and "value" in raw_json["mrp"]:
-                if raw_json["mrp"]["value"] is not None:
-                    raw_json["mrp"]["value"] = str(raw_json["mrp"]["value"])
-
-            return ProductData(**raw_json)
+            choices = g_data.get("choices", [])
+            if not choices:
+                raise ValueError("Groq returned no choices in response")
+            resp_text = choices[0].get("message", {}).get("content", "").strip()
+            raw_json = _extract_json_from_text(resp_text)
+            return self._clean_and_build_product_data(raw_json, category_hint)
 
 
 ai_service = AIService()
