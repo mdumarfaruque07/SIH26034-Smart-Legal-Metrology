@@ -717,6 +717,7 @@ def check_lm_006_best_before_use_by(product: ProductData) -> RuleResult:
     import re
 
     category = (product.category or "").strip().lower()
+    combined_desc = f"{product.category or ''} {product.generic_name or ''} {product.product_name or ''}".lower()
     dates = product.dates
 
     bb = dates.best_before if dates else None
@@ -727,18 +728,21 @@ def check_lm_006_best_before_use_by(product: ProductData) -> RuleResult:
         evidence = _get_evidence(product, "use_by")
 
     perishable_keywords = [
-        "food", "beverage", "cosmetic", "pharma",
-        "snack", "dairy", "bakery", "edible",
-        "confectionery"
+        "food", "beverage", "cosmetic", "pharma", "pharmaceutical", "medicine",
+        "snack", "dairy", "bakery", "edible", "confectionery", "grocery", "spice",
+        "atta", "rice", "flour", "oil", "biscuit", "shampoo", "soap", "cream", "lotion"
     ]
 
     non_perishable_keywords = [
-        "electronics", "hardware", "tool", "stationery",
-        "clothing", "apparel", "furniture", "metal"
+        "electronics", "electronic", "hardware", "tool", "stationery",
+        "clothing", "apparel", "garment", "textile", "furniture", "metal", "plastic",
+        "bulb", "lamp", "led", "charger", "cable", "mouse", "keyboard", "headphone",
+        "earphone", "phone", "mobile", "battery", "adapter", "wire", "switch",
+        "pen", "pencil", "notebook", "book", "bag", "footwear", "shoe", "toy", "utensil"
     ]
 
-    is_applicable = any(k in category for k in perishable_keywords)
-    is_not_applicable = any(k in category for k in non_perishable_keywords)
+    is_applicable = any(k in category for k in perishable_keywords) or (not any(k in category for k in non_perishable_keywords) and any(k in combined_desc for k in perishable_keywords))
+    is_not_applicable = any(k in category for k in non_perishable_keywords) or (not any(k in category for k in perishable_keywords) and any(k in combined_desc for k in non_perishable_keywords))
 
     declaration = None
     declaration_type = None
@@ -1421,10 +1425,15 @@ def check_lm_009_consumer_care(product: ProductData) -> RuleResult:
 def check_lm_010_category_registration(product: ProductData) -> RuleResult:
     """LM-010: Category Specific Registration & License (e.g., FSSAI for Food, BIS mark)."""
     category = (product.category or "").strip().lower()
+    combined_desc = f"{product.category or ''} {product.generic_name or ''} {product.product_name or ''}".lower()
     evidence = _get_evidence(product, "fssai_number")
 
-    perishable_keywords = ["food", "beverage", "snack", "edible", "confectionery", "dairy", "bakery"]
-    if any(k in category for k in perishable_keywords):
+    perishable_keywords = ["food", "beverage", "snack", "edible", "confectionery", "dairy", "bakery", "grocery", "spice", "atta", "rice", "flour", "oil", "biscuit"]
+    non_food_keywords = ["electronics", "electronic", "hardware", "tool", "stationery", "clothing", "apparel", "furniture"]
+
+    is_food = any(k in category for k in perishable_keywords) or (not any(k in category for k in non_food_keywords) and any(k in combined_desc for k in perishable_keywords))
+
+    if is_food:
         fssai_val = None
         for item in product.raw_evidence:
             if "fssai" in (item.field or "").lower() or "fssai" in (item.evidence or "").lower() or "lic" in (item.evidence or "").lower():
